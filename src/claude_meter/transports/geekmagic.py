@@ -41,6 +41,9 @@ class GeekmagicTransport:
             body = _build_gif_container(payload)
             filename = "gif.jpg"
         elif self._mode == "photo240":
+            if payload[:4] == b"GIF8":
+                raise ValueError("gif_path (animated card) needs a SmallTV-Ultra; "
+                                 "run `claude-meter configure --gif=` to remove it")
             body = payload
             filename = "file1.jpg"
         else:

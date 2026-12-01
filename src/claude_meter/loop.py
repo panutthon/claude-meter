@@ -17,7 +17,7 @@ def run(cfg: Config) -> None:
             "device_host is not set. Run `claude-meter configure "
             "--device-host <ip>` first."
         )
-    renderer  = renderers.get(cfg.mode)
+    renderer  = renderers.get(cfg.mode, gif_path=cfg.gif_path)
     transport = transports.get(cfg.transport, host=cfg.device_host, mode=cfg.mode)
 
     logged_once  = False
@@ -41,7 +41,10 @@ def run(cfg: Config) -> None:
                 print(f"{_ts()} 5h {five_pct:.0f}%  7d {week_pct:.0f}%  "
                       f"unchanged, skipped", flush=True)
             else:
-                payload = renderer.render(five_pct, five_reset, week_pct, week_reset)
+                payload = renderer.render(
+                    five_pct, five_reset, week_pct, week_reset,
+                    updated=datetime.datetime.now().strftime("%H:%M"),
+                )
                 n = transport.push(payload)
                 last_key     = key
                 last_push_ts = now

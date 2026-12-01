@@ -39,7 +39,8 @@ class Gif80Renderer:
     """Renders an 80x80 JPEG frame (no container wrapping — transport does that)."""
 
     def render(self, five_pct: float, five_reset: str,
-               week_pct: float, week_reset: str) -> bytes:
+               week_pct: float, week_reset: str, **_extras) -> bytes:
+        # 80x80 has no room for the updated time.
         img  = Image.new("RGB", DISPLAY_SIZE, COLOR_BG)
         draw = ImageDraw.Draw(img)
 

@@ -21,6 +21,7 @@ class Config:
     transport:   str = "geekmagic"
     push_interval_sec: int = 60
     force_push_sec:    int = 600
+    gif_path:    str = ""               # photo240: looping GIF in the corner
 
     @classmethod
     def defaults(cls) -> "Config":

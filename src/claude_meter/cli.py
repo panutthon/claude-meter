@@ -49,6 +49,8 @@ def _cmd_configure(args) -> int:
         cfg.push_interval_sec = args.push_interval
     if args.force_push is not None:
         cfg.force_push_sec = args.force_push
+    if args.gif is not None:
+        cfg.gif_path = str(pathlib.Path(args.gif).expanduser().resolve()) if args.gif else ""
     p = config.save(cfg)
     print(f"wrote {p}")
     print(json.dumps(asdict(cfg), indent=2))
@@ -133,6 +135,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="seconds between pushes (default 60)")
     pc.add_argument("--force-push",    type=int, dest="force_push",
                     help="seconds between re-pushes of unchanged values (default 600)")
+    pc.add_argument("--gif", dest="gif",
+                    help="photo240 only: GIF to loop in the corner (--gif= to remove)")
     pc.set_defaults(func=_cmd_configure)
 
     sub.add_parser("install-service",

@@ -20,6 +20,7 @@ being treated as a failure.
 from __future__ import annotations
 
 import io
+import json
 import time
 from urllib.parse import quote
 
@@ -29,6 +30,7 @@ from PIL import Image
 REQUEST_GAP_SEC = 0.4
 GIF_NAME   = "claude.gif"
 PHOTO_NAME = "claude.jpg"
+PHOTO_GIF_NAME = "claude.gif"           # animated card (photo240 + gif_path)
 GIF_DIR    = "/gif"
 PHOTO_DIR  = "/image/"
 PHOTO_THEME = 3
@@ -59,15 +61,34 @@ class GeekmagicUltraTransport:
         return len(body)
 
     def _push_photo(self, payload: bytes) -> int:
-        body = to_jpeg(payload, (240, 240))
-        self._upload(PHOTO_DIR, PHOTO_NAME, body, "image/jpeg")
+        if payload[:4] == b"GIF8":
+            # Animated card: already 240x240, re-encoding would drop frames.
+            body, name, ctype = payload, PHOTO_GIF_NAME, "image/gif"
+        else:
+            body, name, ctype = to_jpeg(payload, (240, 240)), PHOTO_NAME, "image/jpeg"
+        self._upload(PHOTO_DIR, name, body, ctype)
         # Switching theme persists a setting; do it once per process
         # rather than on every push.
         if not self._theme_set:
+            self._disable_album_autoplay()
             self._get(f"/set?theme={PHOTO_THEME}")
             self._theme_set = True
-        self._get(f"/set?img={quote(f'{PHOTO_DIR}{PHOTO_NAME}', safe='')}")
+        self._get(f"/set?img={quote(f'{PHOTO_DIR}{name}', safe='')}")
         return len(body)
+
+    def _disable_album_autoplay(self) -> None:
+        """Stop the album cycling to the user's other photos.
+
+        Only writes when autoplay is on, and keeps the user's interval.
+        """
+        try:
+            album = json.loads(self._get("/album.json"))
+        except (ValueError, requests.RequestException):
+            return
+        if not album.get("autoplay"):
+            return
+        interval = album.get("i_i", 30)
+        self._get(f"/set?i_i={interval}&autoplay=0")
 
     def _upload(self, directory: str, name: str, body: bytes, ctype: str) -> None:
         url = f"{self._base}/doUpload?dir={directory}"

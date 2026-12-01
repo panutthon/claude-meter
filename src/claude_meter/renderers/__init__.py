@@ -45,15 +45,18 @@ class Renderer(Protocol):
     """A Renderer turns usage percentages into bytes for a transport."""
 
     def render(self, five_pct: float, five_reset: str,
-               week_pct: float, week_reset: str) -> bytes: ...
+               week_pct: float, week_reset: str, *,
+               updated: str = "") -> bytes:
+        """updated: local time of this push, shown so a stale screen is obvious."""
+        ...
 
 
-def get(mode: str) -> Renderer:
+def get(mode: str, gif_path: str = "") -> Renderer:
     """Factory: resolve a mode name to a Renderer instance."""
     if mode == "gif80":
         from claude_meter.renderers.gif80 import Gif80Renderer
         return Gif80Renderer()
     if mode == "photo240":
         from claude_meter.renderers.photo240 import Photo240Renderer
-        return Photo240Renderer()
+        return Photo240Renderer(gif_path=gif_path)
     raise ValueError(f"unknown render mode: {mode!r} (expected 'gif80' or 'photo240')")
