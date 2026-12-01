@@ -78,7 +78,12 @@ def fetch_usage() -> dict:
 
 
 def format_reset(resets_at_str: str) -> str:
-    """Human-readable countdown like 'in 2h 15m' or 'Mon 9:00 AM'."""
+    """Absolute local reset time like '15:40' or 'Mon 09:00'.
+
+    Absolute rather than a countdown: the display is only re-pushed when
+    the percentages change (or every force_push_sec), so a countdown
+    would sit stale on screen.
+    """
     if not resets_at_str:
         return "unknown"
     try:
@@ -87,12 +92,11 @@ def format_reset(resets_at_str: str) -> str:
         secs = int((dt - now).total_seconds())
         if secs <= 0:
             return "soon"
-        if secs < 3600:
-            return f"in {secs // 60}m"
+        local = dt.astimezone()
+        # %H/%M/%a are portable; %-I is glibc-only and fails on Windows.
         if secs < 86400:
-            h, m = divmod(secs // 60, 60)
-            return f"in {h}h {m}m" if m else f"in {h}h"
-        return dt.astimezone().strftime("%a %-I:%M %p")
+            return local.strftime("%H:%M")
+        return local.strftime("%a %H:%M")
     except Exception:
         return "unknown"
 
