@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import pathlib
 import sys
 from dataclasses import asdict
 
@@ -11,7 +12,26 @@ from claude_meter.auth import AuthError, get_access_token
 from claude_meter.usage import fetch_usage
 
 
-def _cmd_run(_args) -> int:
+LOG_MAX_BYTES = 1_000_000
+
+
+def _redirect_output(log_file: str) -> None:
+    """Send stdout/stderr to a file (needed under pythonw, which has no console).
+
+    Rotates once to <name>.1 when the file exceeds LOG_MAX_BYTES at startup.
+    """
+    path = pathlib.Path(log_file).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.stat().st_size > LOG_MAX_BYTES:
+        path.replace(path.with_name(path.name + ".1"))
+    stream = open(path, "a", encoding="utf-8", buffering=1)
+    sys.stdout = stream
+    sys.stderr = stream
+
+
+def _cmd_run(args) -> int:
+    if args.log_file:
+        _redirect_output(args.log_file)
     cfg = config.load()
     loop.run(cfg)
     return 0
@@ -95,8 +115,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"claude-meter {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("run",   help="Run the push loop in the foreground").set_defaults(
-        func=_cmd_run)
+    pr = sub.add_parser("run", help="Run the push loop in the foreground")
+    pr.add_argument("--log-file", dest="log_file",
+                    help="append output to this file instead of the console")
+    pr.set_defaults(func=_cmd_run)
     sub.add_parser("check", help="Verify auth + API + config").set_defaults(
         func=_cmd_check)
     sub.add_parser("show",  help="Print the current config").set_defaults(
@@ -105,7 +127,8 @@ def build_parser() -> argparse.ArgumentParser:
     pc = sub.add_parser("configure", help="Update config values")
     pc.add_argument("--device-host",   help="IP or hostname of the clock, e.g. 192.168.1.50")
     pc.add_argument("--mode",          choices=["gif80", "photo240"])
-    pc.add_argument("--transport",     choices=["geekmagic"])
+    pc.add_argument("--transport",     choices=["geekmagic", "geekmagic-ultra", "geekmagic-classic"],
+                    help="geekmagic auto-detects Ultra vs classic (default)")
     pc.add_argument("--push-interval", type=int, dest="push_interval",
                     help="seconds between pushes (default 60)")
     pc.add_argument("--force-push",    type=int, dest="force_push",

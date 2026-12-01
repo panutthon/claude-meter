@@ -25,6 +25,8 @@ def bar_color(pct: float):
 
 def load_font(size: int) -> ImageFont.ImageFont:
     for path in [
+        "C:/Windows/Fonts/segoeuib.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
         "/System/Library/Fonts/SFNS.ttf",
         "/System/Library/Fonts/Helvetica.ttc",
         "/Library/Fonts/Arial.ttf",
