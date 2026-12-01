@@ -23,7 +23,7 @@ Windows).
 >   windowless `pythonw` runs, and setup steps for Task Scheduler.
 
 <p align="center">
-  <img src="docs/smalltv-ultra.jpg" width="360"
+  <img src="docs/smalltv-ultra-screen.jpg" width="360"
        alt="GeeKmagic SmallTV-Ultra on the Weather Clock theme, with the claude-meter GIF in the lower right showing 5h 28% and 7d 14%">
   <br>
   <sub>SmallTV-Ultra (<code>Ultra-V9.0.54</code>) running <code>gif80</code>. The 5h / 7d meter sits in the theme's GIF slot.</sub>
