@@ -8,8 +8,19 @@ your LAN.
 Numbers match the Claude app's **Settings → Usage** exactly — both
 come from the same `/api/oauth/usage` endpoint the desktop app uses.
 
-Supported on macOS and Linux. Runs as a user-level background service
-(launchd on macOS, systemd user unit on Linux).
+Supported on macOS, Linux and Windows. Runs as a user-level background
+service (launchd on macOS, systemd user unit on Linux, Task Scheduler on
+Windows).
+
+> **About this fork.** Forked from
+> [shavindraSN/claude-meter](https://github.com/shavindraSN/claude-meter).
+> This fork adds:
+> - **GeeKmagic SmallTV-Ultra support.** The Ultra firmware has its own
+>   HTTP API (`/doUpload` + `/set`) and returns 404 on the classic
+>   `/upload`. The device model is read from `/v.json`, and the matching
+>   transport is picked on its own.
+> - **Windows support.** Windows fonts, a `run --log-file` option for
+>   windowless `pythonw` runs, and setup steps for Task Scheduler.
 
 ---
 
@@ -19,7 +30,7 @@ Supported on macOS and Linux. Runs as a user-level background service
        ┌────────────────────┐
        │  Claude Code CLI   │   (you're already signed in)
        │  tokens in Keychain│   macOS: Keychain "Claude Code-credentials"
-       │  or ~/.claude/…    │   Linux: ~/.claude/.credentials.json
+       │  or ~/.claude/…    │   Linux/Windows: ~/.claude/.credentials.json
        └─────────┬──────────┘
                  │ reused (no separate login)
                  ▼
@@ -32,7 +43,7 @@ Supported on macOS and Linux. Runs as a user-level background service
        ┌────────────────────┐
        │   Renderer         │   gif80 (80×80)  or  photo240 (240×240)
        └─────────┬──────────┘
-                 │ POST /upload
+                 │ POST /upload  (classic)  or  /doUpload + /set  (Ultra)
                  ▼
        ┌────────────────────┐
        │  GeeKmagic clock   │   on your Wi-Fi
@@ -49,13 +60,13 @@ sync.
 
 ## Requirements
 
-- **macOS or Linux.** Windows is not supported.
-- **Python 3.9+** available as `python3` on your PATH.
+- **macOS, Linux or Windows 10/11.**
+- **Python 3.9+** (`python3` on macOS/Linux, the `py` launcher on Windows).
 - **[Claude Code](https://claude.com/claude-code) CLI installed and
   signed in.** claude-meter reuses its OAuth tokens — there's no
   separate login.
 - **A GeeKmagic SmallTV clock** on the same Wi-Fi network. Tested
-  against v2 firmware.
+  against classic v2 firmware and SmallTV-Ultra `Ultra-V9.0.54`.
 
 Python runtime dependencies (`pillow`, `requests`) install
 automatically.
@@ -67,7 +78,7 @@ automatically.
 claude-meter is not published on PyPI yet — install it from source.
 
 ```bash
-git clone https://github.com/shavindraSN/claude-meter.git
+git clone https://github.com/panutthon/claude-meter.git
 cd claude-meter
 ./install.sh
 ```
@@ -97,6 +108,26 @@ Override the install location or Python version with env vars:
 ```bash
 CLAUDE_METER_VENV=~/apps/claude-meter PYTHON=python3.12 ./install.sh
 ```
+
+### Windows
+
+`install.sh` only works on macOS and Linux. On Windows, run these steps
+in PowerShell instead:
+
+```powershell
+git clone https://github.com/panutthon/claude-meter.git
+cd claude-meter
+py -m venv $HOME\.venvs\claude-meter
+& $HOME\.venvs\claude-meter\Scripts\pip install .
+
+$cm = "$HOME\.venvs\claude-meter\Scripts\claude-meter.exe"
+& $cm configure --device-host 192.168.1.50 --mode gif80
+& $cm check
+```
+
+Credentials are read from `%USERPROFILE%\.claude\.credentials.json`.
+Config lives in `%USERPROFILE%\.config\claude-meter\config.json`.
+To run in the background, see *Run → Windows (Task Scheduler)* below.
 
 ### Why not `pip install -e .` in the source tree?
 
@@ -130,7 +161,7 @@ claude-meter configure \
 | ----------------- | ------------ | ------- |
 | `--device-host`   | *(required)* | IP or hostname of the clock. |
 | `--mode`          | `gif80`      | `gif80` or `photo240`. See "Display modes" below. |
-| `--transport`     | `geekmagic`  | Only `geekmagic` is implemented today. |
+| `--transport`     | `geekmagic`  | `geekmagic` reads `/v.json` on first push and picks the Ultra or classic API. Use `geekmagic-ultra` or `geekmagic-classic` to skip detection. |
 | `--push-interval` | `60`         | Seconds between fetches. Below ~30s tends to trip Anthropic's rate limiter; claude-meter honors `Retry-After` automatically but lighter polling is cleaner. |
 | `--force-push`    | `600`        | Re-push even when numbers are unchanged after this many seconds (keeps the display from looking stuck). |
 
@@ -138,7 +169,7 @@ Config is stored as JSON. Discovery order:
 
 1. `$CLAUDE_METER_CONFIG`
 2. `$XDG_CONFIG_HOME/claude-meter/config.json`
-3. `~/.config/claude-meter/config.json` *(macOS and Linux default)*
+3. `~/.config/claude-meter/config.json` *(default on all platforms)*
 
 Inspect the current values:
 
@@ -156,9 +187,24 @@ claude-meter show
   *Settings → Photo*, `photo-switch` **ON**, `file1-switch` **ON**,
   `file2-switch`…`file5-switch` **OFF**.
 
-Both modes push a single JPEG; `gif80` wraps it in the firmware's
-custom 33-frame container so it survives the Customization-GIF
-validator.
+On the classic firmware, both modes push a single JPEG. `gif80` wraps
+it in the firmware's custom 33-frame container so it survives the
+Customization-GIF validator.
+
+On the **SmallTV-Ultra**:
+
+- **`gif80`** uploads a real 80×80 GIF as `/gif/claude.gif` and selects
+  it with `/set?gif=…`. It shows on the *Weather Clock Today* theme
+  (theme 1).
+- **`photo240`** uploads a 240×240 JPEG as `/image/claude.jpg`. It then
+  switches to the *Photo Album* theme with `/set?theme=3` (once per
+  run) and selects the image with `/set?img=…`.
+
+Each mode reuses one file name, so every push overwrites the last one
+and doesn't fill the device's storage. Requests are spaced 400 ms apart
+because the ESP8266 serves one connection at a time. If the device
+drops the connection after an upload, the upload is checked against
+`/filelist`.
 
 ---
 
@@ -204,6 +250,45 @@ Service layout:
 On macOS the agent restarts automatically (`KeepAlive=true`,
 throttled to 10s); on Linux systemd is `Restart=on-failure` with a
 10s backoff.
+
+### Windows (Task Scheduler)
+
+`install-service` doesn't support Windows. Register a scheduled task
+that starts at logon and runs `pythonw.exe`, so no window opens. Its
+output goes to a log file:
+
+```powershell
+$venv = "$HOME\.venvs\claude-meter\Scripts"
+$log  = "$env:LOCALAPPDATA\claude-meter\claude-meter.log"
+$me   = "$env:USERDOMAIN\$env:USERNAME"
+
+$action  = New-ScheduledTaskAction -Execute "$venv\pythonw.exe" `
+  -Argument "-m claude_meter run --log-file `"$log`"" -WorkingDirectory $HOME
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $me
+# Re-fire every 5 min. With IgnoreNew this only relaunches a dead process.
+$trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) `
+  -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `
+  -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
+  -MultipleInstances IgnoreNew -AllowStartIfOnBatteries `
+  -DontStopIfGoingOnBatteries -StartWhenAvailable
+$principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive
+
+Register-ScheduledTask -TaskName claude-meter -Action $action -Trigger $trigger `
+  -Settings $settings -Principal $principal -Force
+Start-ScheduledTask -TaskName claude-meter
+```
+
+Restart, watch the logs, or remove the task:
+
+```powershell
+Stop-ScheduledTask claude-meter; Start-ScheduledTask claude-meter
+Get-Content "$env:LOCALAPPDATA\claude-meter\claude-meter.log" -Tail 20 -Wait
+Unregister-ScheduledTask claude-meter -Confirm:$false
+```
+
+When the log grows past 1 MB, it is moved to `claude-meter.log.1` the
+next time the task starts.
 ### Restart the service
 
 If the service gets stuck (e.g. extended upstream errors) and you
@@ -262,7 +347,7 @@ claude-meter [-h] [--version]
 
 | Command              | Purpose |
 | -------------------- | ------- |
-| `run`                | Run the push loop in the foreground. |
+| `run [--log-file P]` | Run the push loop in the foreground. `--log-file` appends output to `P` (needed under `pythonw`). |
 | `check`              | Verify auth + API + config (one-shot). |
 | `show`               | Print the config file path and contents. |
 | `configure`          | Update config values (see flags above). |
@@ -303,6 +388,7 @@ mountable into a container. Run claude-meter directly on the host
 | Device | Mode(s) | Status |
 | --- | --- | --- |
 | GeeKmagic SmallTV (v2 firmware) | `gif80`, `photo240` | supported |
+| GeeKmagic SmallTV-Ultra (`Ultra-V9.0.54`) | `gif80`, `photo240` | supported (auto-detected) |
 
 Adding another display is two files and a registration line:
 
@@ -361,6 +447,11 @@ GeeKmagic's firmware silently rejects malformed uploads with HTTP 200
 but keeps the previous content on screen. Make sure Photo mode is
 configured correctly for `photo240` (see *Display modes* above).
 
+**`404 Client Error: Not Found for url: http://…/upload`**
+The device is a SmallTV-Ultra, but the classic transport was forced.
+Set `claude-meter configure --transport geekmagic` to turn
+auto-detection back on, or use `--transport geekmagic-ultra`.
+
 **Clock IP changed / I moved networks**
 ```bash
 claude-meter configure --device-host <new IP>
@@ -387,7 +478,9 @@ src/claude_meter/
 │   ├── gif80.py      # 80×80 JPEG with firmware-specific qtables
 │   └── photo240.py   # 240×240 JPEG
 ├── transports/
-│   └── geekmagic.py  # multipart POST /upload, gif-container wrap
+│   ├── __init__.py   # factory + Ultra/classic auto-detect via /v.json
+│   ├── geekmagic.py  # classic: multipart POST /upload, gif-container wrap
+│   └── geekmagic_ultra.py  # Ultra: /doUpload + /set, GIF/JPEG re-encode
 └── services/
     ├── launchd.plist.template
     └── systemd.service.template
