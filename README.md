@@ -171,6 +171,7 @@ claude-meter configure \
 | `--transport`     | `geekmagic`  | `geekmagic` reads `/v.json` on first push and picks the Ultra or classic API. Use `geekmagic-ultra` or `geekmagic-classic` to skip detection. |
 | `--push-interval` | `60`         | Seconds between fetches. Below ~30s tends to trip Anthropic's rate limiter; claude-meter honors `Retry-After` automatically but lighter polling is cleaner. |
 | `--force-push`    | `600`        | Re-push even when numbers are unchanged after this many seconds (keeps the display from looking stuck). |
+| `--gif`           | *(none)*     | `photo240` on a SmallTV-Ultra only: a GIF (any size, centre-cropped) to loop in the bottom-right corner. The card is then uploaded as an animated GIF (~120 KB per push instead of ~15 KB). `--gif=` removes it. |
 
 Config is stored as JSON. Discovery order:
 
@@ -189,10 +190,22 @@ claude-meter show
 - **`gif80`** — 80×80 JPEG that lives in the device's Customization-GIF
   slot. Shown alongside the stock clock + weather. Good for
   "ambient" display.
-- **`photo240`** — full-screen 240×240 usage card with reset
-  countdowns. Requires Photo mode enabled on the clock:
+- **`photo240`** — full-screen 240×240 card on pure black: a large
+  5h and 7d percentage (green < 70%, yellow < 90%, red otherwise), the
+  local reset time of each window, and the time of the last push, so a
+  stalled loop is easy to spot. On the classic firmware this requires
+  Photo mode enabled on the clock:
   *Settings → Photo*, `photo-switch` **ON**, `file1-switch` **ON**,
   `file2-switch`…`file5-switch` **OFF**.
+
+<p align="center">
+  <img src="docs/photo240-preview.png" width="720"
+       alt="Three photo240 cards: 20% and 19% in green; 76% in yellow and 52% in green; 96% and 100% in red">
+</p>
+
+Reset times are absolute (`19:40`, `Mon 09:00`) rather than a countdown:
+the card is only re-pushed when a percentage changes (or every
+`--force-push` seconds), so a countdown would sit stale on screen.
 
 On the classic firmware, both modes push a single JPEG. `gif80` wraps
 it in the firmware's custom 33-frame container so it survives the
@@ -205,7 +218,10 @@ On the **SmallTV-Ultra**:
   (theme 1).
 - **`photo240`** uploads a 240×240 JPEG as `/image/claude.jpg`. It then
   switches to the *Photo Album* theme with `/set?theme=3` (once per
-  run) and selects the image with `/set?img=…`.
+  run) and selects the image with `/set?img=…`. If the album's
+  *auto display* is on, it is turned off first (keeping your interval)
+  so the album doesn't cycle away to other photos. With `--gif` set,
+  the animated card is uploaded as `/image/claude.gif` instead.
 
 Each mode reuses one file name, so every push overwrites the last one
 and doesn't fill the device's storage. Requests are spaced 400 ms apart
@@ -483,7 +499,7 @@ src/claude_meter/
 ├── service.py        # install/uninstall/status for launchd & systemd
 ├── renderers/
 │   ├── gif80.py      # 80×80 JPEG with firmware-specific qtables
-│   └── photo240.py   # 240×240 JPEG
+│   └── photo240.py   # 240×240 JPEG, or animated GIF with --gif
 ├── transports/
 │   ├── __init__.py   # factory + Ultra/classic auto-detect via /v.json
 │   ├── geekmagic.py  # classic: multipart POST /upload, gif-container wrap
